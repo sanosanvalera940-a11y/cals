@@ -18,4 +18,3 @@ function calculate(src) {
   if (!Number.isFinite(v)) throw Error('Так посчитать нельзя');
   return Number(v.toPrecision(12));
 }
-if (typeof module !== 'undefined') module.exports = calculate;
