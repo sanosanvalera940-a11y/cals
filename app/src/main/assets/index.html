@@ -13,10 +13,10 @@ input:focus,textarea:focus{border-color:#8b5cf6}
 #keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 #keys button{margin:0;height:58px;padding:0;font-size:23px;border-radius:18px}
 #keys button.op{background:#342a66;color:#c4b5fd}
-#keys button:active,#ask:active{transform:scale(.95)}
-#ask,#keys button.eq{background:linear-gradient(90deg,#7c3aed,#0891b2);font-weight:bold}
-#ask:disabled{opacity:.5}
-#answer{white-space:pre-wrap;line-height:1.5;margin-top:8px}
+#keys button:active,#ask:active,#translate:active{transform:scale(.95)}
+#ask,#translate,#keys button.eq{background:linear-gradient(90deg,#7c3aed,#0891b2);font-weight:bold}
+#ask:disabled,#translate:disabled{opacity:.5}
+#answer,#translation{white-space:pre-wrap;line-height:1.5;margin-top:8px}
 summary{padding:6px 0;color:#a5b4fc}
 </style></head><body>
 <h1>Умный калькулятор</h1>
@@ -24,6 +24,16 @@ summary{padding:6px 0;color:#a5b4fc}
 <input id="expr" placeholder="Пример: √16 + 2,5 × 4">
 <div id="out"></div>
 <div id="keys"></div>
+</div>
+<div class="card">
+<h3>Переводчик</h3>
+<select id="direction">
+<option value="en|ru">Английский → Русский</option>
+<option value="ru|en">Русский → Английский</option>
+</select>
+<textarea id="source" rows="4" maxlength="250" placeholder="Текст для перевода"></textarea>
+<button id="translate">Перевести</button>
+<div id="translation"></div>
 </div>
 <div class="card">
 <h3>Помощник по предметам</h3>
@@ -60,6 +70,18 @@ for (const k of ['C','(',')','⌫','√','^','%','÷','7','8','9','×','4','5','
   };
   $('keys').append(b);
 }
+$('translate').onclick = async () => {
+  const out = $('translation'), text = $('source').value.trim();
+  if (!text) return out.textContent = 'Напиши текст.';
+  $('translate').disabled = true; out.textContent = 'Перевожу…';
+  try {
+    const r = await fetch('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) + '&langpair=' + encodeURIComponent($('direction').value));
+    const data = await r.json();
+    if (!r.ok || Number(data.responseStatus) !== 200) throw Error(data.responseDetails || 'Ошибка сервера');
+    out.textContent = data.responseData.translatedText;
+  } catch (err) { out.textContent = 'Не получилось: ' + err.message; }
+  $('translate').disabled = false;
+};
 for (const id of ['url','model','key']) {
   $(id).value = localStorage.getItem(id) || '';
   $(id).oninput = () => localStorage.setItem(id, $(id).value.trim());
