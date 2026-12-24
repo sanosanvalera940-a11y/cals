@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;max-width:480px;padding:16px;min-height:100vh;color:#f4f4ff;font:16px sans-serif;background:linear-gradient(160deg,#17143a,#0b0d17 55%,#0a1f2b) fixed}
+h1{font-size:22px;margin:4px 0 14px;background:linear-gradient(90deg,#a78bfa,#22d3ee);-webkit-background-clip:text;color:transparent}
+h3{margin:0 0 8px;font-size:17px}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:24px;padding:14px;margin-bottom:14px}
+input,textarea,select,button{width:100%;font:inherit;color:inherit;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:12px;margin:4px 0;background:#1c1d33;outline:0}
+input:focus,textarea:focus{border-color:#8b5cf6}
+#expr{font-size:20px;text-align:right;background:transparent;border:0}
+#out{font-size:40px;font-weight:bold;text-align:right;min-height:50px;margin:0 8px 10px;word-break:break-all}
+#keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#keys button{margin:0;height:58px;padding:0;font-size:23px;border-radius:18px}
+#keys button.op{background:#342a66;color:#c4b5fd}
+#keys button:active,#ask:active{transform:scale(.95)}
+#ask,#keys button.eq{background:linear-gradient(90deg,#7c3aed,#0891b2);font-weight:bold}
+#ask:disabled{opacity:.5}
+#answer{white-space:pre-wrap;line-height:1.5;margin-top:8px}
+summary{padding:6px 0;color:#a5b4fc}
+</style></head><body>
+<h1>Умный калькулятор</h1>
+<div class="card">
+<input id="expr" placeholder="Пример: √16 + 2,5 × 4">
+<div id="out"></div>
+<div id="keys"></div>
+</div>
+<div class="card">
+<h3>Помощник по предметам</h3>
+<select id="subject"><option>Алгебра</option><option>Геометрия</option><option>Вероятность и статистика</option><option>Русский язык</option><option>Литература</option><option>Физика</option><option>Химия</option><option>Биология</option><option>История</option><option>Английский язык</option><option>География</option><option>Любой вопрос</option></select>
+<textarea id="question" rows="4" placeholder="Напиши задание"></textarea>
+<p>📷 Сфотографировать</p>
+<input id="camera" type="file" accept="image/*" capture="environment" onchange="photo.value=''">
+<p>🖼 Выбрать из галереи</p>
+<input id="photo" type="file" accept="image/*" onchange="camera.value=''">
+<button id="ask">Решить</button>
+<div id="answer"></div>
+</div>
+<details class="card"><summary>Настройки ИИ</summary>
+<input id="url" placeholder="Адрес API (…/chat/completions)">
+<input id="model" placeholder="Название модели (с поддержкой фото)">
+<input id="key" type="password" placeholder="API-ключ">
+</details>
+<script src="calc.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+for (const k of ['C','(',')','⌫','√','^','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','0',',','=']) {
+  const b = document.createElement('button');
+  b.textContent = k;
+  if (k === '=') { b.className = 'eq'; b.style.gridColumn = 'span 2'; }
+  else if (!/[0-9,]/.test(k)) b.className = 'op';
+  b.onclick = () => {
+    const e = $('expr');
+    if (k === 'C') { e.value = ''; $('out').textContent = ''; }
+    else if (k === '⌫') e.value = e.value.slice(0, -1);
+    else if (k === '=') {
+      try { $('out').textContent = String(calculate(e.value)).replace('.', ','); }
+      catch (err) { $('out').textContent = err.message; }
+    } else e.value += k;
+  };
+  $('keys').append(b);
+}
+for (const id of ['url','model','key']) {
+  $(id).value = localStorage.getItem(id) || '';
+  $(id).oninput = () => localStorage.setItem(id, $(id).value.trim());
+}
+function readPhoto(file) {
+  return new Promise((ok, fail) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = img.width * k; c.height = img.height * k;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      ok(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => fail(Error('Не удалось открыть фото'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+$('ask').onclick = async () => {
+  const a = $('answer'), file = $('camera').files[0] || $('photo').files[0], q = $('question').value.trim();
+  const url = $('url').value.trim(), model = $('model').value.trim(), key = $('key').value.trim();
+  if (!url || !model || !key) return a.textContent = 'Заполни «Настройки ИИ».';
+  if (!q && !file) return a.textContent = 'Напиши задание или добавь фото.';
+  $('ask').disabled = true; a.textContent = 'Думаю…';
+  try {
+    const content = [{type:'text', text: q || 'Реши задание с фото.'}];
+    if (file) content.push({type:'image_url', image_url:{url: await readPhoto(file)}});
+    const r = await fetch(url, {method:'POST',
+      headers:{'Content-Type':'application/json', Authorization:'Bearer ' + key},
+      body: JSON.stringify({model, messages:[
+        {role:'system', content:'Ты школьный помощник. Предмет: ' + $('subject').value + '. Отвечай по-русски, объясняй решение по шагам простым текстом. Если не уверен, честно скажи.'},
+        {role:'user', content}]})});
+    if (!r.ok) throw Error('Ошибка сервера ' + r.status);
+    a.textContent = (await r.json()).choices[0].message.content;
+  } catch (err) { a.textContent = 'Не получилось: ' + err.message; }
+  $('ask').disabled = false;
+};
+</script></body></html>
